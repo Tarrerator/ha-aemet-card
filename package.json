@@ -1,0 +1,19 @@
+{
+  "name": "ha-aemet-card",
+  "version": "0.0.1",
+  "description": "Tarjeta Lovelace: previsión horaria de la integración AEMET nativa de Home Assistant",
+  "main": "dist/aemet-horaria-card.js",
+  "scripts": {
+    "build": "cp src/aemet-horaria-card.js dist/aemet-horaria-card.js",
+    "test": "node tests/smoke_test.mjs"
+  },
+  "keywords": [
+    "home-assistant",
+    "lovelace",
+    "aemet",
+    "weather",
+    "spain"
+  ],
+  "author": "Tarrerator",
+  "license": "MIT"
+}
