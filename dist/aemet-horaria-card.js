@@ -382,6 +382,7 @@ class AemetHorariaCard extends HTMLElement {
       }
 
       let body = "";
+      let lastLabel = "";
       if (!this._forecast || !this._forecast.length) {
         body = `<div class="err">Esperando datos de previsión…</div>`;
       } else {
@@ -433,17 +434,19 @@ class AemetHorariaCard extends HTMLElement {
               : `<span class="wind zero" title="Sin dato de viento"><ha-icon icon="mdi:weather-windy"></ha-icon>–</span>`;
 
             // La primera celda de cada día lleva la etiqueta de día (Hoy, Mañana, etc.)
-            // Solo la primera celda de TODO el strip lleva la clase sticky-cap para que
-            // la etiqueta se quede fija a la izquierda al hacer scroll.
-            const capClass = i === 0 && body.length === 0 ? "cap sticky-cap" : "cap";
+            // Aplicamos la clase day-start a la primera celda de cada día para que
+            // la etiqueta se quede fija al hacer scroll horizontal.
+            const isFirstOfDay = i === 0 || label !== lastLabel;
+            const cellClass = `cell${isNow ? " now" : ""}${isFirstOfDay ? " day-start" : ""}`;
             const cellTemp = e.temperature != null ? `${this._convertTemp(e.temperature, unit)}${unit}` : "–";
-            body += `<div class="cell${isNow ? " now" : ""}">` +
-              `<span class="${capClass}">${i === 0 ? label : ""}</span>` +
+            body += `<div class="${cellClass}">` +
+              `<span class="cap">${isFirstOfDay ? label : ""}</span>` +
               `<span class="t">${hour}</span>` +
               `<ha-icon class="wx" icon="${icon}" title="${CONDITION_ES[e.condition] || e.condition}"${colorAttr(iconColor)}></ha-icon>` +
               `<span class="temp">${cellTemp}</span>` +
               rain + wind +
               `</div>`;
+            lastLabel = label;
           }
         }
       }
@@ -619,14 +622,18 @@ const CSS = `
   text-transform: uppercase; text-align: center; line-height: 1.1;
   color: var(--primary-color, #03a9f4);
 }
-.cap.sticky-cap {
+.cell.day-start {
+  /* La primera celda de cada día se queda fija al hacer scroll horizontal */
   position: sticky;
   left: 0;
-  background: var(--card-background-color, #ffffff);
-  padding: 0 8px;
   z-index: 10;
-  border-radius: 0 4px 4px 0;
+  background: var(--card-background-color, #ffffff);
   box-shadow: 2px 0 4px rgba(0, 0, 0, 0.1);
+}
+.cell.day-start .cap {
+  /* Asegurar que la etiqueta sea visible sobre el fondo */
+  position: relative;
+  z-index: 11;
 }
 .cell .t { font-size: 12px; color: var(--secondary-text-color, #6b6b6b); font-variant-numeric: tabular-nums; }
 .cell ha-icon.wx { --mdc-icon-size: 30px; width: 30px; height: 30px; flex: none; }
