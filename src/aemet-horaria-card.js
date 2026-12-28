@@ -194,145 +194,84 @@ class AemetHorariaCard extends HTMLElement {
     return 5;
   }
 
-  static getConfigElement() {
-    // Devuelve un elemento con la interfaz que HA espera: setConfig(), hass setter, etc.
-    // El editor visual de HA clona este elemento y llama a setConfig con la config actual.
-    const el = document.createElement("div");
-    el.setConfig = function (config) {
-      this._config = config;
-      this._updateInputs();
-    };
-    Object.defineProperty(el, "hass", {
-      set(hass) {
-        this._hass = hass;
-        this._updateEntityPicker();
-      },
-      get() {
-        return this._hass;
-      },
-    });
-    el._config = {};
-    el._hass = null;
-
-    el.innerHTML = `
-      <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px;">
-        <div>
-          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Entidad de clima</label>
-          <select class="entity-select" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121);">
-            <option value="">Cargando entidades…</option>
-          </select>
-        </div>
-        <div>
-          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Horas a mostrar</label>
-          <input type="number" class="hours-input" min="1" max="48" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-sizing: border-box;">
-        </div>
-        <div>
-          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Título personalizado (opcional)</label>
-          <input type="text" class="title-input" placeholder="Previsión del tiempo" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-sizing: border-box;">
-        </div>
-        <div>
-          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Localidad (opcional)</label>
-          <input type="text" class="location-input" list="location-list" placeholder="Madrid" autocomplete="off" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-sizing: border-box;">
-          <datalist id="location-list"></datalist>
-          <div style="font-size: 11px; color: var(--secondary-text-color, #6b6b6b); margin-top: 4px;">
-            Escribe para ver sugerencias. Si la entidad es weather.aemet_*, se suggested automatically.
-          </div>
-        </div>
-      </div>
-    `;
-
-    el._updateInputs = function () {
-      const cfg = this._config || {};
-      const sel = this.querySelector(".entity-select");
-      const hours = this.querySelector(".hours-input");
-      const title = this.querySelector(".title-input");
-      const location = this.querySelector(".location-input");
-      if (sel) sel.value = cfg.entity || "";
-      if (hours) hours.value = cfg.hours || 24;
-      if (title) title.value = cfg.title || "";
-      if (location) location.value = cfg.location || "";
-      // Actualizar sugerencias de localidad basadas en la entidad seleccionada
-      this._updateLocationSuggestions();
-    };
-
-    el._updateEntityPicker = function () {
-      const sel = this.querySelector(".entity-select");
-      if (!sel || !this._hass) return;
-      const weatherEntities = Object.keys(this._hass.states)
-        .filter((id) => id.startsWith("weather."))
-        .sort();
-      sel.innerHTML =
-        '<option value="">Selecciona una entidad…</option>' +
-        weatherEntities
-          .map((id) => `<option value="${id}">${id}</option>`)
-          .join("");
-      if (this._config && this._config.entity) sel.value = this._config.entity;
-      // Actualizar sugerencias cuando cambia la entidad
-      this._updateLocationSuggestions();
-    };
-
-    el._updateLocationSuggestions = function () {
-      const datalist = this.querySelector("#location-list");
-      const sel = this.querySelector(".entity-select");
-      if (!datalist || !sel || !this._hass) return;
-
-      const entityId = sel.value;
-      let suggestions = [];
-
-      // Si la entidad es weather.aemet_*, extraer el nombre de la localidad
-      if (entityId && entityId.startsWith("weather.aemet_")) {
-        const parts = entityId.split("_");
-        if (parts.length > 2) {
-          // weather.aemet_madrid -> Madrid
-          const locationName = parts.slice(2).join(" ");
-          suggestions.push(this._cap(locationName));
+  static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: "entity",
+          required: true,
+          selector: { entity: { domain: "weather" } },
+        },
+        {
+          name: "hours",
+          selector: { number: { min: 1, max: 48, mode: "box" } },
+        },
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            {
+              name: "title",
+              selector: { text: {} },
+            },
+            {
+              name: "location",
+              selector: { text: {} },
+            },
+          ],
+        },
+        {
+          name: "temp_unit",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "C", label: "Celsius (°C)" },
+                { value: "F", label: "Fahrenheit (°F)" },
+              ],
+            },
+          },
+        },
+      ],
+      computeLabel: (schema) => {
+        switch (schema.name) {
+          case "entity":
+            return "Entidad de clima";
+          case "hours":
+            return "Horas a mostrar";
+          case "title":
+            return "Título personalizado (opcional)";
+          case "location":
+            return "Localidad (opcional)";
+          case "temp_unit":
+            return "Unidad de temperatura";
         }
-      }
-
-      // Siempre sugerir algunas localidades comunes de España
-      const commonLocations = [
-        "Madrid", "Barcelona", "Valencia", "Sevilla", "Zaragoza",
-        "Málaga", "Murcia", "Palma", "Bilbao", "Alicante",
-        "Córdoba", "Valladolid", "Vigo", "Gijón", "L'Hospitalet",
-        "Granada", "Elche", "Ourense", "A Coruña", "Almería"
-      ];
-      suggestions = [...new Set([...suggestions, ...commonLocations])];
-
-      datalist.innerHTML = suggestions
-        .map((loc) => `<option value="${loc}">`)
-        .join("");
-    };
-
-    // Sync inputs -> config
-    const syncToConfig = (input, key, parse) => {
-      input.addEventListener("input", () => {
-        if (!this._config) this._config = {};
-        this._config[key] = parse ? parse(input.value) : input.value;
-        // Notificar a HA que la config cambió (si el editor lo soporta)
-        if (this._hass && this._hass.connection) {
-          // HA no expone un evento estándar para esto; el editor visual
-          // normalmente escucha cambios en los elementos con .value
+        return undefined;
+      },
+      computeHelper: (schema) => {
+        switch (schema.name) {
+          case "entity":
+            return "Selecciona la entidad weather de AEMET";
+          case "hours":
+            return "Número de horas a previsualizar (1-48)";
+          case "title":
+            return "Si lo dejas vacío se usará 'Previsión del tiempo'";
+          case "location":
+            return "Nombre de la localidad que aparecerá en el título";
+          case "temp_unit":
+            return "Celsius por defecto. Fahrenheit convierte las temperaturas.";
         }
-      });
+        return undefined;
+      },
+      assertConfig: (config) => {
+        if (config.hours !== undefined) {
+          const h = Number(config.hours);
+          if (isNaN(h) || h < 1 || h > 48) {
+            throw new Error("El número de horas debe estar entre 1 y 48.");
+          }
+        }
+      },
     };
-
-    const sel = el.querySelector(".entity-select");
-    const hours = el.querySelector(".hours-input");
-    const title = el.querySelector(".title-input");
-    const location = el.querySelector(".location-input");
-
-    if (sel) {
-      sel.addEventListener("change", () => {
-        if (!el._config) el._config = {};
-        el._config.entity = sel.value;
-        el._updateLocationSuggestions();
-      });
-    }
-    if (hours) syncToConfig(hours, "hours", parseInt);
-    if (title) syncToConfig(title, "title", null);
-    if (location) syncToConfig(location, "location", null);
-
-    return el;
   }
 
   _cap(s) {
