@@ -232,7 +232,11 @@ class AemetHorariaCard extends HTMLElement {
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Localidad (opcional)</label>
-          <input type="text" class="location-input" placeholder="Madrid" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-sizing: border-box;">
+          <input type="text" class="location-input" list="location-list" placeholder="Madrid" autocomplete="off" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-sizing: border-box;">
+          <datalist id="location-list"></datalist>
+          <div style="font-size: 11px; color: var(--secondary-text-color, #6b6b6b); margin-top: 4px;">
+            Escribe para ver sugerencias. Si la entidad es weather.aemet_*, se suggested automatically.
+          </div>
         </div>
       </div>
     `;
@@ -247,6 +251,8 @@ class AemetHorariaCard extends HTMLElement {
       if (hours) hours.value = cfg.hours || 24;
       if (title) title.value = cfg.title || "";
       if (location) location.value = cfg.location || "";
+      // Actualizar sugerencias de localidad basadas en la entidad seleccionada
+      this._updateLocationSuggestions();
     };
 
     el._updateEntityPicker = function () {
@@ -261,6 +267,40 @@ class AemetHorariaCard extends HTMLElement {
           .map((id) => `<option value="${id}">${id}</option>`)
           .join("");
       if (this._config && this._config.entity) sel.value = this._config.entity;
+      // Actualizar sugerencias cuando cambia la entidad
+      this._updateLocationSuggestions();
+    };
+
+    el._updateLocationSuggestions = function () {
+      const datalist = this.querySelector("#location-list");
+      const sel = this.querySelector(".entity-select");
+      if (!datalist || !sel || !this._hass) return;
+
+      const entityId = sel.value;
+      let suggestions = [];
+
+      // Si la entidad es weather.aemet_*, extraer el nombre de la localidad
+      if (entityId && entityId.startsWith("weather.aemet_")) {
+        const parts = entityId.split("_");
+        if (parts.length > 2) {
+          // weather.aemet_madrid -> Madrid
+          const locationName = parts.slice(2).join(" ");
+          suggestions.push(this._cap(locationName));
+        }
+      }
+
+      // Siempre sugerir algunas localidades comunes de España
+      const commonLocations = [
+        "Madrid", "Barcelona", "Valencia", "Sevilla", "Zaragoza",
+        "Málaga", "Murcia", "Palma", "Bilbao", "Alicante",
+        "Córdoba", "Valladolid", "Vigo", "Gijón", "L'Hospitalet",
+        "Granada", "Elche", "Ourense", "A Coruña", "Almería"
+      ];
+      suggestions = [...new Set([...suggestions, ...commonLocations])];
+
+      datalist.innerHTML = suggestions
+        .map((loc) => `<option value="${loc}">`)
+        .join("");
     };
 
     // Sync inputs -> config
@@ -281,12 +321,22 @@ class AemetHorariaCard extends HTMLElement {
     const title = el.querySelector(".title-input");
     const location = el.querySelector(".location-input");
 
-    if (sel) syncToConfig(sel, "entity", null);
+    if (sel) {
+      sel.addEventListener("change", () => {
+        if (!el._config) el._config = {};
+        el._config.entity = sel.value;
+        el._updateLocationSuggestions();
+      });
+    }
     if (hours) syncToConfig(hours, "hours", parseInt);
     if (title) syncToConfig(title, "title", null);
     if (location) syncToConfig(location, "location", null);
 
     return el;
+  }
+
+  _cap(s) {
+    return s.charAt(0).toLocaleUpperCase("es-ES") + s.slice(1);
   }
 
   static getStubConfig() {
@@ -428,8 +478,12 @@ class AemetHorariaCard extends HTMLElement {
               ? `<span class="wind" title="Viento (km/h)"><ha-icon icon="mdi:weather-windy"${colorAttr(windColor(e.wind_speed))}></ha-icon>${Math.round(e.wind_speed)}</span>`
               : `<span class="wind zero" title="Sin dato de viento"><ha-icon icon="mdi:weather-windy"></ha-icon>–</span>`;
 
+            // La primera celda de cada día lleva la etiqueta de día (Hoy, Mañana, etc.)
+            // Solo la primera celda de TODO el strip lleva la clase sticky-cap para que
+            // la etiqueta se quede fija a la izquierda al hacer scroll.
+            const capClass = i === 0 && body.length === 0 ? "cap sticky-cap" : "cap";
             body += `<div class="cell${isNow ? " now" : ""}">` +
-              `<span class="cap">${i === 0 ? label : ""}</span>` +
+              `<span class="${capClass}">${i === 0 ? label : ""}</span>` +
               `<span class="t">${hour}</span>` +
               `<ha-icon class="wx" icon="${icon}" title="${CONDITION_ES[e.condition] || e.condition}"${colorAttr(iconColor)}></ha-icon>` +
               `<span class="temp">${temp}</span>` +
@@ -609,6 +663,15 @@ const CSS = `
   height: 22px; font-size: 10px; font-weight: 700; letter-spacing: 0.03em;
   text-transform: uppercase; text-align: center; line-height: 1.1;
   color: var(--primary-color, #03a9f4);
+}
+.cap.sticky-cap {
+  position: sticky;
+  left: 0;
+  background: var(--card-background-color, #ffffff);
+  padding: 0 8px;
+  z-index: 10;
+  border-radius: 0 4px 4px 0;
+  box-shadow: 2px 0 4px rgba(0, 0, 0, 0.1);
 }
 .cell .t { font-size: 12px; color: var(--secondary-text-color, #6b6b6b); font-variant-numeric: tabular-nums; }
 .cell ha-icon.wx { --mdc-icon-size: 30px; width: 30px; height: 30px; flex: none; }
