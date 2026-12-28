@@ -347,6 +347,20 @@ class AemetHorariaCard extends HTMLElement {
     return d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
   }
 
+  _tempUnit(cfg, stateObj) {
+    // Si la config fuerza una unidad, úsala; si no, usa la de la entidad o °C por defecto
+    if (cfg.temp_unit === "F") return "°F";
+    if (cfg.temp_unit === "C") return "°C";
+    return (stateObj && stateObj.attributes && stateObj.attributes.temperature_unit) || "°C";
+  }
+
+  _convertTemp(celsius, unit) {
+    if (unit === "°F") {
+      return Math.round(celsius * 9 / 5 + 32);
+    }
+    return Math.round(celsius);
+  }
+
   _cap(s) {
     return s.charAt(0).toLocaleUpperCase("es-ES") + s.slice(1);
   }
@@ -402,7 +416,7 @@ class AemetHorariaCard extends HTMLElement {
       html = `<div class="card"><div class="err">${this._error}</div></div>`;
     } else {
       const attrs = stateObj.attributes || {};
-      const unit = attrs.temperature_unit || "°C";
+      const unit = this._tempUnit(cfg, stateObj);
       const cond = CONDITION_ES[stateObj.state] || stateObj.state;
       const condIcon = CONDITION_ICON[stateObj.state] || "mdi:weather-partly-cloudy";
       const condColor = CONDITION_COLOR[stateObj.state] || null;
@@ -424,7 +438,8 @@ class AemetHorariaCard extends HTMLElement {
         chips += `<span class="chip" title="Presión"><ha-icon icon="mdi:gauge" style="color:#26a69a"></ha-icon>${Math.round(attrs.pressure)} hPa</span>`;
       }
       if (attrs.apparent_temperature != null) {
-        chips += `<span class="chip" title="Sensación térmica"><ha-icon icon="mdi:thermometer" style="color:#ff8a65"></ha-icon>sens. ${Math.round(attrs.apparent_temperature)}${unit === "°C" ? "°" : unit}</span>`;
+        const apparent = this._convertTemp(attrs.apparent_temperature, unit);
+        chips += `<span class="chip" title="Sensación térmica"><ha-icon icon="mdi:thermometer" style="color:#ff8a65"></ha-icon>sens. ${apparent}${unit}</span>`;
       }
 
       let body = "";
@@ -482,11 +497,12 @@ class AemetHorariaCard extends HTMLElement {
             // Solo la primera celda de TODO el strip lleva la clase sticky-cap para que
             // la etiqueta se quede fija a la izquierda al hacer scroll.
             const capClass = i === 0 && body.length === 0 ? "cap sticky-cap" : "cap";
+            const cellTemp = e.temperature != null ? `${this._convertTemp(e.temperature, unit)}${unit}` : "–";
             body += `<div class="cell${isNow ? " now" : ""}">` +
               `<span class="${capClass}">${i === 0 ? label : ""}</span>` +
               `<span class="t">${hour}</span>` +
               `<ha-icon class="wx" icon="${icon}" title="${CONDITION_ES[e.condition] || e.condition}"${colorAttr(iconColor)}></ha-icon>` +
-              `<span class="temp">${temp}</span>` +
+              `<span class="temp">${cellTemp}</span>` +
               rain + wind +
               `</div>`;
           }
@@ -502,7 +518,7 @@ class AemetHorariaCard extends HTMLElement {
         `<div class="head">` +
           `<ha-icon class="head-icon" icon="${condIcon}"${colorAttr(condColor)}></ha-icon>` +
           `<div class="head-text">` +
-            `<div class="temp-big">${Math.round(attrs.temperature)}°${unit === "°C" ? "" : unit} <span class="cond">${cond}</span></div>` +
+            `<div class="temp-big">${this._convertTemp(attrs.temperature, unit)}${unit} <span class="cond">${cond}</span></div>` +
             `<div class="stats">${chips}</div>` +
           `</div>` +
         `</div>` +
