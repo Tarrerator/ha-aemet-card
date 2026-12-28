@@ -194,8 +194,29 @@ class AemetHorariaCard extends HTMLElement {
     return 5;
   }
 
-  static getConfigElement() {
-    return document.createElement("div");
+  static async getConfigElement() {
+    const el = document.createElement("div");
+    el.innerHTML = `
+      <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px;">
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Entidad de clima</label>
+          <input type="text" class="entity-input" placeholder="weather.aemet" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Horas a mostrar</label>
+          <input type="number" class="hours-input" min="1" max="48" value="24" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Título personalizado (opcional)</label>
+          <input type="text" class="title-input" placeholder="Previsión del tiempo" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-weight: 500;">Localidad (opcional)</label>
+          <input type="text" class="location-input" placeholder="Madrid" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px;">
+        </div>
+      </div>
+    `;
+    return el;
   }
 
   static getStubConfig() {
@@ -243,6 +264,8 @@ class AemetHorariaCard extends HTMLElement {
       fp,
       Math.floor(Date.now() / 3600000),
       this._error || "",
+      cfg.title || "",
+      cfg.location || "",
     ].join("|");
     if (key === this._lastKey) return;
     this._lastKey = key;
@@ -264,8 +287,10 @@ class AemetHorariaCard extends HTMLElement {
       const condIcon = CONDITION_ICON[stateObj.state] || "mdi:weather-partly-cloudy";
       const condColor = CONDITION_COLOR[stateObj.state] || null;
       const title = cfg.title
-        ? `<div class="title">${cfg.title}</div>`
-        : "";
+        ? `<div class="title">${cfg.title}${cfg.location ? ` · ${cfg.location}` : ""}</div>`
+        : cfg.location
+        ? `<div class="title">Previsión del tiempo · ${cfg.location}</div>`
+        : `<div class="title">Previsión del tiempo</div>`;
 
       // Cabecera: condición actual + chips de métricas con icono coloreado
       let chips = "";
@@ -357,7 +382,10 @@ class AemetHorariaCard extends HTMLElement {
             `<div class="stats">${chips}</div>` +
           `</div>` +
         `</div>` +
-        `<div class="strip-wrap"><div class="strip">${body}</div></div>` +
+        `<div class="strip-wrap">` +
+          `<div class="strip">${body}</div>` +
+          `<div class="scroll-hint"><span class="arrow">‹</span><span class="hand">👋</span><span class="arrow">›</span></div>` +
+        `</div>` +
         updated +
         `</div>`;
     }
@@ -414,6 +442,18 @@ const CSS = `
   content: ""; position: absolute; top: 0; right: 0; bottom: 10px; width: 26px;
   pointer-events: none; border-radius: 0 12px 12px 0;
   background: linear-gradient(to right, transparent, var(--card-background-color, #ffffff));
+}
+.scroll-hint {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+  display: flex; align-items: center; gap: 1px;
+  color: var(--secondary-text-color, #6b6b6b);
+  opacity: 0.6; pointer-events: none; animation: pulse 2s ease-in-out infinite;
+}
+.scroll-hint .arrow { font-size: 14px; font-weight: bold; }
+.scroll-hint .hand { font-size: 14px; }
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
 }
 .strip {
   display: flex; align-items: stretch; gap: 2px;
