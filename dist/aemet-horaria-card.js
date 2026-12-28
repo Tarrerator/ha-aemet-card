@@ -194,28 +194,98 @@ class AemetHorariaCard extends HTMLElement {
     return 5;
   }
 
-  static async getConfigElement() {
+  static getConfigElement() {
+    // Devuelve un elemento con la interfaz que HA espera: setConfig(), hass setter, etc.
+    // El editor visual de HA clona este elemento y llama a setConfig con la config actual.
     const el = document.createElement("div");
+    el.setConfig = function (config) {
+      this._config = config;
+      this._updateInputs();
+    };
+    Object.defineProperty(el, "hass", {
+      set(hass) {
+        this._hass = hass;
+        this._updateEntityPicker();
+      },
+      get() {
+        return this._hass;
+      },
+    });
+    el._config = {};
+    el._hass = null;
+
     el.innerHTML = `
       <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px;">
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Entidad de clima</label>
-          <input type="text" class="entity-input" placeholder="weather.aemet" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px;">
+          <select class="entity-select" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121);">
+            <option value="">Cargando entidades…</option>
+          </select>
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Horas a mostrar</label>
-          <input type="number" class="hours-input" min="1" max="48" value="24" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px;">
+          <input type="number" class="hours-input" min="1" max="48" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-sizing: border-box;">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Título personalizado (opcional)</label>
-          <input type="text" class="title-input" placeholder="Previsión del tiempo" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px;">
+          <input type="text" class="title-input" placeholder="Previsión del tiempo" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-sizing: border-box;">
         </div>
         <div>
           <label style="display: block; margin-bottom: 4px; font-weight: 500;">Localidad (opcional)</label>
-          <input type="text" class="location-input" placeholder="Madrid" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px;">
+          <input type="text" class="location-input" placeholder="Madrid" style="width: 100%; padding: 8px; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-sizing: border-box;">
         </div>
       </div>
     `;
+
+    el._updateInputs = function () {
+      const cfg = this._config || {};
+      const sel = this.querySelector(".entity-select");
+      const hours = this.querySelector(".hours-input");
+      const title = this.querySelector(".title-input");
+      const location = this.querySelector(".location-input");
+      if (sel) sel.value = cfg.entity || "";
+      if (hours) hours.value = cfg.hours || 24;
+      if (title) title.value = cfg.title || "";
+      if (location) location.value = cfg.location || "";
+    };
+
+    el._updateEntityPicker = function () {
+      const sel = this.querySelector(".entity-select");
+      if (!sel || !this._hass) return;
+      const weatherEntities = Object.keys(this._hass.states)
+        .filter((id) => id.startsWith("weather."))
+        .sort();
+      sel.innerHTML =
+        '<option value="">Selecciona una entidad…</option>' +
+        weatherEntities
+          .map((id) => `<option value="${id}">${id}</option>`)
+          .join("");
+      if (this._config && this._config.entity) sel.value = this._config.entity;
+    };
+
+    // Sync inputs -> config
+    const syncToConfig = (input, key, parse) => {
+      input.addEventListener("input", () => {
+        if (!this._config) this._config = {};
+        this._config[key] = parse ? parse(input.value) : input.value;
+        // Notificar a HA que la config cambió (si el editor lo soporta)
+        if (this._hass && this._hass.connection) {
+          // HA no expone un evento estándar para esto; el editor visual
+          // normalmente escucha cambios en los elementos con .value
+        }
+      });
+    };
+
+    const sel = el.querySelector(".entity-select");
+    const hours = el.querySelector(".hours-input");
+    const title = el.querySelector(".title-input");
+    const location = el.querySelector(".location-input");
+
+    if (sel) syncToConfig(sel, "entity", null);
+    if (hours) syncToConfig(hours, "hours", parseInt);
+    if (title) syncToConfig(title, "title", null);
+    if (location) syncToConfig(location, "location", null);
+
     return el;
   }
 
@@ -384,7 +454,6 @@ class AemetHorariaCard extends HTMLElement {
         `</div>` +
         `<div class="strip-wrap">` +
           `<div class="strip">${body}</div>` +
-          `<div class="scroll-hint"><span class="arrow">‹</span><span class="hand">👋</span><span class="arrow">›</span></div>` +
         `</div>` +
         updated +
         `</div>`;
@@ -395,6 +464,63 @@ class AemetHorariaCard extends HTMLElement {
 
     const newStrip = root.querySelector(".strip");
     if (newStrip && scrollLeft) newStrip.scrollLeft = scrollLeft;
+
+    // Drag-to-scroll en la tira horaria
+    this._setupDragScroll(newStrip);
+  }
+
+  _setupDragScroll(strip) {
+    if (!strip || strip._dragSetup) return;
+    strip._dragSetup = true;
+
+    let isDown = false;
+    let startX;
+    let scrollLeft;
+
+    strip.addEventListener("mousedown", (e) => {
+      isDown = true;
+      strip.classList.add("dragging");
+      startX = e.pageX - strip.offsetLeft;
+      scrollLeft = strip.scrollLeft;
+    });
+
+    strip.addEventListener("mouseleave", () => {
+      isDown = false;
+      strip.classList.remove("dragging");
+    });
+
+    strip.addEventListener("mouseup", () => {
+      isDown = false;
+      strip.classList.remove("dragging");
+    });
+
+    strip.addEventListener("mousemove", (e) => {
+      if (!isDown) return;
+      e.preventDefault();
+      const x = e.pageX - strip.offsetLeft;
+      const walk = (x - startX) * 1.5;
+      strip.scrollLeft = scrollLeft - walk;
+    });
+
+    // Touch support for mobile
+    let touchStartX;
+    let touchScrollLeft;
+
+    strip.addEventListener("touchstart", (e) => {
+      touchStartX = e.touches[0].pageX;
+      touchScrollLeft = strip.scrollLeft;
+    });
+
+    strip.addEventListener("touchmove", (e) => {
+      if (!touchStartX) return;
+      const x = e.touches[0].pageX;
+      const walk = (x - touchStartX) * 1.2;
+      strip.scrollLeft = touchScrollLeft - walk;
+    });
+
+    strip.addEventListener("touchend", () => {
+      touchStartX = null;
+    });
   }
 }
 
@@ -460,6 +586,15 @@ const CSS = `
   overflow-x: auto; padding: 4px 2px 10px;
   scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
+  cursor: grab;
+  user-select: none;
+}
+.strip.dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+}
+.strip.dragging * {
+  pointer-events: none;
 }
 .cell {
   flex: none; width: 68px; scroll-snap-align: start;
