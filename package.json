@@ -1,6 +1,6 @@
 {
   "name": "ha-aemet-card",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "description": "Tarjeta Lovelace: previsión horaria de la integración AEMET nativa de Home Assistant",
   "main": "dist/aemet-horaria-card.js",
   "scripts": {
