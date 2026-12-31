@@ -207,18 +207,8 @@ class AemetHorariaCard extends HTMLElement {
           selector: { number: { min: 1, max: 48, mode: "box" } },
         },
         {
-          type: "grid",
-          name: "",
-          schema: [
-            {
-              name: "title",
-              selector: { text: {} },
-            },
-            {
-              name: "location",
-              selector: { text: {} },
-            },
-          ],
+          name: "title",
+          selector: { text: {} },
         },
         {
           name: "temp_unit",
@@ -241,8 +231,6 @@ class AemetHorariaCard extends HTMLElement {
             return "Horas a mostrar";
           case "title":
             return "Título personalizado (opcional)";
-          case "location":
-            return "Localidad (opcional)";
           case "temp_unit":
             return "Unidad de temperatura";
         }
@@ -251,13 +239,11 @@ class AemetHorariaCard extends HTMLElement {
       computeHelper: (schema) => {
         switch (schema.name) {
           case "entity":
-            return "Selecciona la entidad weather de AEMET";
+            return "Selecciona la entidad weather de AEMET. La localidad y estación se toman automáticamente de la entidad.";
           case "hours":
             return "Número de horas a previsualizar (1-48)";
           case "title":
             return "Si lo dejas vacío se usará 'Previsión del tiempo'";
-          case "location":
-            return "Nombre de la localidad que aparecerá en el título";
           case "temp_unit":
             return "Celsius por defecto. Fahrenheit convierte las temperaturas.";
         }
@@ -359,11 +345,27 @@ class AemetHorariaCard extends HTMLElement {
       const cond = CONDITION_ES[stateObj.state] || stateObj.state;
       const condIcon = CONDITION_ICON[stateObj.state] || "mdi:weather-partly-cloudy";
       const condColor = CONDITION_COLOR[stateObj.state] || null;
-      const title = cfg.title
-        ? `<div class="title">${cfg.title}${cfg.location ? ` · ${cfg.location}` : ""}</div>`
-        : cfg.location
-        ? `<div class="title">Previsión del tiempo · ${cfg.location}</div>`
-        : `<div class="title">Previsión del tiempo</div>`;
+
+      // Extraer localidad y estación de la entidad AEMET
+      // AEMET usa: friendly_name (ej: "Madrid"), attribution (ej: "AEMET..."),
+      // y a veces station o location en attributes
+      const entityName = attrs.friendly_name || cfg.entity.replace(/^weather\./, "").replace(/_/g, " ");
+      const station = attrs.station || attrs.location || null;
+
+      let titleText = cfg.title || "Previsión del tiempo";
+      let titleParts = [titleText];
+
+      // Añadir localidad si existe y no es igual al título
+      if (entityName && entityName !== titleText) {
+        titleParts.push(entityName);
+      }
+
+      // Añadir estación si existe y es diferente de la localidad
+      if (station && station !== entityName) {
+        titleParts.push(station);
+      }
+
+      const title = `<div class="title">${titleParts.join(" · ")}</div>`;
 
       // Cabecera: condición actual + chips de métricas con icono coloreado
       let chips = "";
@@ -433,11 +435,8 @@ class AemetHorariaCard extends HTMLElement {
               ? `<span class="wind" title="Viento (km/h)"><ha-icon icon="mdi:weather-windy"${colorAttr(windColor(e.wind_speed))}></ha-icon>${Math.round(e.wind_speed)}</span>`
               : `<span class="wind zero" title="Sin dato de viento"><ha-icon icon="mdi:weather-windy"></ha-icon>–</span>`;
 
-            // La primera celda de cada día lleva la etiqueta de día (Hoy, Mañana, etc.)
-            // Aplicamos la clase day-start a la primera celda de cada día para que
-            // la etiqueta se quede fija al hacer scroll horizontal.
             const isFirstOfDay = i === 0 || label !== lastLabel;
-            const cellClass = `cell${isNow ? " now" : ""}${isFirstOfDay ? " day-start" : ""}`;
+            const cellClass = `cell${isNow ? " now" : ""}`;
             const cellTemp = e.temperature != null ? `${this._convertTemp(e.temperature, unit)}${unit}` : "–";
             body += `<div class="${cellClass}">` +
               `<span class="cap">${isFirstOfDay ? label : ""}</span>` +
@@ -547,8 +546,8 @@ const CSS = `
   box-sizing: border-box;
 }
 .title {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
   margin: 0 2px 10px;
   color: var(--primary-text-color, #212121);
 }
@@ -621,19 +620,6 @@ const CSS = `
   height: 22px; font-size: 10px; font-weight: 700; letter-spacing: 0.03em;
   text-transform: uppercase; text-align: center; line-height: 1.1;
   color: var(--primary-color, #03a9f4);
-}
-.cell.day-start {
-  /* La primera celda de cada día se queda fija al hacer scroll horizontal */
-  position: sticky;
-  left: 0;
-  z-index: 10;
-  background: var(--card-background-color, #ffffff);
-  box-shadow: 2px 0 4px rgba(0, 0, 0, 0.1);
-}
-.cell.day-start .cap {
-  /* Asegurar que la etiqueta sea visible sobre el fondo */
-  position: relative;
-  z-index: 11;
 }
 .cell .t { font-size: 12px; color: var(--secondary-text-color, #6b6b6b); font-variant-numeric: tabular-nums; }
 .cell ha-icon.wx { --mdc-icon-size: 30px; width: 30px; height: 30px; flex: none; }
